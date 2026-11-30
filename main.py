@@ -12,7 +12,27 @@ from pathlib import PurePosixPath
 
 import streamlit as st
 
-st.set_page_config(page_title="Soal Simulator", page_icon="📝", layout="wide")
+st.set_page_config(page_title="Soal Simulator", page_icon="📝", layout="centered")
+
+st.markdown(
+    """
+<style>
+/* grid & baris tombol tetap sejajar di layar HP (Streamlit default menumpuk kolom) */
+.st-key-navgrid [data-testid="stHorizontalBlock"],
+.st-key-aksi [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; gap: .3rem !important; }
+.st-key-navgrid [data-testid="stColumn"],
+.st-key-aksi [data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; width: auto !important; }
+.st-key-navgrid button { padding: .25rem 0 !important; min-height: 2.4rem; }
+.st-key-navgrid button p { font-size: .8rem; }
+/* pilihan jawaban lebih mudah disentuh */
+div[role="radiogroup"] label { padding: .6rem .5rem; border: 1px solid rgba(128,128,128,.3);
+  border-radius: .5rem; margin-bottom: .4rem; width: 100%; }
+@media (max-width: 640px) { h1 { font-size: 1.8rem !important; } .block-container { padding-top: 3rem !important; } }
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
 
 LETTERS = ["A", "B", "C", "D", "E"]
 PASSING_GRADE = {"TWK": 65, "TIU": 80, "TKP": 166}  # standar SKD CPNS
@@ -299,8 +319,8 @@ def view_home():
                     st.error(e)
         if not ss.paket:
             st.info("Belum ada paket. Upload file, tempel JSON, atau lihat tab *Format & Prompt AI*.")
-            return
-        st.subheader("Pilih paket")
+        else:
+            st.subheader("Pilih paket")
         for name, p in list(ss.paket.items()):
             kats = {}
             for s in p["soal"]:
@@ -321,9 +341,10 @@ def view_home():
         st.code(FORMAT_CONTOH, language="json")
         st.download_button("Download contoh.json", FORMAT_CONTOH, "contoh_soal.json", "application/json")
         st.markdown(
-            "**Soal bergambar:** taruh gambar di folder `images/` lalu bungkus bersama `.json` dalam satu "
-            "**.zip**. Field `gambar` bisa berupa nama file (`images/pola1.png`), URL `https://...`, "
-            "atau data-URI base64. Bisa juga upload `.json` + file gambar langsung bersamaan."
+            "**Soal bergambar:** isi field `gambar` dengan nama file (`pola1.png`), URL `https://...`, "
+            "atau data-URI base64. Upload `.json` + file gambarnya langsung bersamaan (multi-pilih), "
+            "lalu tekan **Download 1 file** di paket itu supaya gambar tertanam dalam satu `.json`. "
+            "File `.zip` (json + folder images) juga tetap bisa dibaca."
         )
         st.markdown("**2. Prompt untuk minta AI membuat soal**")
         st.code(PROMPT_AI, language="text")
@@ -345,31 +366,26 @@ def view_exam():
             st.rerun(scope="app")
         m, d = divmod(sisa, 60)
         h, m = divmod(m, 60)
-        st.metric("⏱ Sisa waktu", f"{h:02d}:{m:02d}:{d:02d}")
+        st.markdown(
+            f"**⏱ {h:02d}:{m:02d}:{d:02d}** &nbsp;·&nbsp; {len(ss.answers)}/{n} terjawab"
+            f" &nbsp;·&nbsp; {len(ss.ragu)} ragu"
+        )
 
-    with st.sidebar:
-        timer()
-        st.caption(f"{len(ss.answers)}/{n} terjawab · {len(ss.ragu)} ragu-ragu")
-        cols = st.columns(5)
-        for k in range(n):
-            mark = "🟧" if k in ss.ragu else ("🟩" if k in ss.answers else "⬜")
-            cols[k % 5].button(
-                f"{mark}{k + 1}", key=f"nav_{k}", on_click=goto, args=(k,),
-                type="primary" if k == i else "secondary", use_container_width=True,
-            )
-        st.divider()
-        if st.button("✅ Selesai & Submit", use_container_width=True):
-            ss.confirm = True
-        if ss.get("confirm"):
-            st.warning(f"{n - len(ss.answers)} soal belum dijawab. Yakin submit?")
-            c1, c2 = st.columns(2)
-            c1.button("Ya", on_click=finish, key="yes")
-            if c2.button("Batal", key="no"):
-                ss.confirm = False
-                st.rerun()
+    timer()
 
-    st.subheader(f"{pkg['nama_paket']}")
-    st.markdown(f"**Soal {i + 1} dari {n}** · `{s.get('kategori', 'Umum')}`")
+    with st.expander("📋 Daftar nomor soal"):
+        with st.container(key="navgrid"):
+            for row in range(0, n, 6):
+                cols = st.columns(6)
+                for c, k in zip(cols, range(row, min(row + 6, n))):
+                    mark = "🟧" if k in ss.ragu else ("🟩" if k in ss.answers else "⬜")
+                    c.button(
+                        f"{mark}{k + 1}", key=f"nav_{k}", on_click=goto, args=(k,),
+                        type="primary" if k == i else "secondary", use_container_width=True,
+                    )
+        st.caption("🟩 terjawab · 🟧 ragu-ragu · ⬜ belum")
+
+    st.markdown(f"**{pkg['nama_paket']}** · Soal **{i + 1}**/{n} · `{s.get('kategori', 'Umum')}`")
     if s.get("teks"):
         st.markdown(s["teks"])
     show_image(s.get("gambar"))
@@ -382,18 +398,27 @@ def view_exam():
         index=keys.index(cur) if cur in keys else None, label_visibility="collapsed",
     )
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.button("⬅ Sebelumnya", on_click=goto, args=(i - 1,), disabled=i == 0, use_container_width=True)
-    c2.button(
-        "Hapus pilihan", use_container_width=True,
-        on_click=lambda: (ss.answers.pop(i, None), ss.pop(f"q_{i}", None)),
-    )
-    c3.button(
-        "☑ Ragu-ragu" if i not in ss.ragu else "☐ Batal ragu", on_click=toggle_ragu, args=(i,),
-        use_container_width=True,
-    )
-    c4.button("Selanjutnya ➡", on_click=goto, args=(i + 1,), disabled=i == n - 1,
-              type="primary", use_container_width=True)
+    with st.container(key="aksi"):
+        c1, c2, c3, c4 = st.columns(4)
+        c1.button("⬅", on_click=goto, args=(i - 1,), disabled=i == 0, use_container_width=True,
+                  help="Soal sebelumnya")
+        c2.button("Hapus", use_container_width=True, help="Hapus pilihan",
+                  on_click=lambda: (ss.answers.pop(i, None), ss.pop(f"q_{i}", None)))
+        c3.button("🟧 Ragu" if i not in ss.ragu else "✖ Ragu", on_click=toggle_ragu, args=(i,),
+                  use_container_width=True, help="Tandai ragu-ragu")
+        c4.button("➡", on_click=goto, args=(i + 1,), disabled=i == n - 1, type="primary",
+                  use_container_width=True, help="Soal berikutnya")
+
+    st.divider()
+    if st.button("✅ Selesai & Submit", use_container_width=True):
+        ss.confirm = True
+    if ss.get("confirm"):
+        st.warning(f"{n - len(ss.answers)} soal belum dijawab. Yakin submit?")
+        y, t = st.columns(2)
+        y.button("Ya, submit", on_click=finish, key="yes", type="primary", use_container_width=True)
+        if t.button("Batal", key="no", use_container_width=True):
+            ss.confirm = False
+            st.rerun()
 
 
 def view_result():
